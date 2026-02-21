@@ -2,18 +2,17 @@ import { useGetCallerUserProfile, useGetCallerItems, useGetCallerItemOrders, use
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-import { Loader2, Plus, User, Package, ShoppingBag } from 'lucide-react';
+import { Loader2, Plus, User, Package, ShoppingBag, Settings } from 'lucide-react';
 import { useState } from 'react';
 import ItemForm from '../components/ItemForm';
 import ItemList from '../components/ItemList';
 import OrderList from '../components/OrderList';
 import ProfileEdit from '../components/ProfileEdit';
 import { useInternetIdentity } from '../hooks/useInternetIdentity';
-import { useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 
 export default function ArtistDashboard() {
   const { identity } = useInternetIdentity();
-  const navigate = useNavigate();
   const { data: profile, isLoading: profileLoading } = useGetCallerUserProfile();
   const { data: items, isLoading: itemsLoading } = useGetCallerItems();
   const { data: orders, isLoading: ordersLoading } = useGetCallerItemOrders();
@@ -36,6 +35,34 @@ export default function ArtistDashboard() {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="container mx-auto px-4 py-12">
+        <div className="max-w-2xl mx-auto">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-2xl font-display">Create Your Artist Profile</CardTitle>
+              <CardDescription>
+                Set up your artist profile to start listing items on the marketplace
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-muted-foreground">
+                You need to create your artist profile before you can access the dashboard and list items.
+              </p>
+              <Button asChild>
+                <Link to="/settings">
+                  <Settings className="mr-2 h-4 w-4" />
+                  Go to Settings
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     );
   }

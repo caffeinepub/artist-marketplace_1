@@ -3,7 +3,7 @@ import { useGetCallerUserProfile, useIsCallerAdmin } from '../hooks/useQueries';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from './ui/button';
 import { Link } from '@tanstack/react-router';
-import { Menu, X, ShoppingBag, LayoutDashboard, Package, Shield, Moon, Sun } from 'lucide-react';
+import { Menu, X, ShoppingBag, LayoutDashboard, Package, Shield, Moon, Sun, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { useTheme } from 'next-themes';
 
@@ -71,6 +71,13 @@ export default function Header() {
                 >
                   <Package className="h-4 w-4" />
                   <span>Orders</span>
+                </Link>
+                <Link
+                  to="/settings"
+                  className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors flex items-center space-x-1"
+                >
+                  <Settings className="h-4 w-4" />
+                  <span>Settings</span>
                 </Link>
                 {isAdmin && (
                   <Link
@@ -149,6 +156,14 @@ export default function Header() {
                   >
                     <Package className="h-4 w-4" />
                     <span>Orders</span>
+                  </Link>
+                  <Link
+                    to="/settings"
+                    className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors py-2 flex items-center space-x-2"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <Settings className="h-4 w-4" />
+                    <span>Settings</span>
                   </Link>
                   {isAdmin && (
                     <Link

@@ -1,11 +1,10 @@
 import { useInternetIdentity } from './hooks/useInternetIdentity';
-import { useGetCallerUserProfile, useHasAcceptedTerms, useIsCallerAdmin } from './hooks/useQueries';
+import { useHasAcceptedTerms } from './hooks/useQueries';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from './components/ui/sonner';
 import { Router, Route, RootRoute, RouterProvider } from '@tanstack/react-router';
 import Header from './components/Header';
 import TermsModal from './components/TermsModal';
-import ProfileSetupModal from './components/ProfileSetupModal';
 import MarketplacePage from './pages/MarketplacePage';
 import ItemDetailPage from './pages/ItemDetailPage';
 import ArtistDashboard from './pages/ArtistDashboard';
@@ -13,7 +12,7 @@ import BuyerOrderHistory from './pages/BuyerOrderHistory';
 import AdminDashboard from './pages/AdminDashboard';
 import PaymentSuccess from './pages/PaymentSuccess';
 import PaymentFailure from './pages/PaymentFailure';
-import StripeSetupModal from './components/StripeSetupModal';
+import SettingsPage from './pages/SettingsPage';
 
 const rootRoute = new RootRoute({
   component: () => <Root />,
@@ -61,6 +60,12 @@ const paymentFailureRoute = new Route({
   component: PaymentFailure,
 });
 
+const settingsRoute = new Route({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: SettingsPage,
+});
+
 const routeTree = rootRoute.addChildren([
   marketplaceRoute,
   itemDetailRoute,
@@ -69,6 +74,7 @@ const routeTree = rootRoute.addChildren([
   adminDashboardRoute,
   paymentSuccessRoute,
   paymentFailureRoute,
+  settingsRoute,
 ]);
 
 const router = new Router({ routeTree });
@@ -83,13 +89,9 @@ function Root() {
   const { identity } = useInternetIdentity();
   const isAuthenticated = !!identity;
 
-  const { data: userProfile, isLoading: profileLoading, isFetched: profileFetched } = useGetCallerUserProfile();
   const { data: termsAccepted, isLoading: termsLoading } = useHasAcceptedTerms();
-  const { data: isAdmin } = useIsCallerAdmin();
 
   const showTermsModal = isAuthenticated && !termsLoading && termsAccepted === false;
-  const showProfileSetup = isAuthenticated && !profileLoading && profileFetched && userProfile === null && termsAccepted === true;
-  const showStripeSetup = isAuthenticated && isAdmin && termsAccepted === true && userProfile !== null;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -99,8 +101,6 @@ function Root() {
       </main>
       <Footer />
       {showTermsModal && <TermsModal />}
-      {showProfileSetup && <ProfileSetupModal />}
-      {showStripeSetup && <StripeSetupModal />}
     </div>
   );
 }

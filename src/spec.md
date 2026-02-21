@@ -1,74 +1,65 @@
-# Artist Marketplace MVP
+# Artist Marketplace
 
 ## Current State
-New project - no existing implementation.
+
+The marketplace currently requires all users to create an artist profile immediately after accepting terms via a mandatory ProfileSetupModal. This means:
+- Upon login and terms acceptance, users see ProfileSetupModal blocking access
+- All users become artists by default
+- There's no distinction between buyers and artists
+- Artist profile fields: displayName, bio, artistStatement, profilePhotoUrl
+- Artist dashboard accessed via /dashboard route
+- Items can be created through artist dashboard
+- Stripe configuration is admin-only, shown as StripeSetupModal
 
 ## Requested Changes (Diff)
 
 ### Add
-- **Authentication**: Internet Identity login for all users (artists and buyers)
-- **Artist Profiles**: User profiles with artist information and portfolio
-- **Item Management**: 
-  - Multi-photo upload for items (using blob storage)
-  - Manual item descriptions with guided prompts
-  - Item categorization: 3D print, ceramic, painting, music, video
-  - Pricing configuration
-  - Automatic marketplace listing
-- **Marketplace**: Browse and purchase items with Stripe integration
-- **Admin Dashboard**: Site management interface for authorized admins
-- **Terms & Conditions**: Acceptance flow for new users
-- **Payment Processing**: Stripe integration for purchases
+- New "Settings" page accessible from header navigation
+- Option to create artist profile from settings page
+- Conditional UI that shows "Become an Artist" prompt for users without profiles
+- Stripe payment configuration section in artist settings (after profile is created)
+- Navigation to /settings route
 
 ### Modify
-N/A (new project)
+- Remove ProfileSetupModal from showing automatically after terms acceptance
+- Header: Add "Settings" link in navigation (authenticated users only)
+- Artist Dashboard: Show "Create Artist Profile" prompt if user has no profile
+- App.tsx: Remove automatic ProfileSetupModal trigger
+- App.tsx: Remove automatic StripeSetupModal trigger
+- Move artist profile creation into Settings page
+- Move Stripe configuration into Settings page (for artists who want to sell)
+- Only allow item posting if user has created artist profile
+- Only show Stripe config if user has created artist profile
 
 ### Remove
-N/A (new project)
+- Automatic ProfileSetupModal display after terms acceptance
+- Automatic StripeSetupModal display for admins
 
 ## Implementation Plan
 
 ### Backend
-1. **User Management**: 
-   - Store user profiles with artist information
-   - Role-based access control (artist, buyer, admin)
-   - Terms acceptance tracking
-
-2. **Item Management**:
-   - CRUD operations for marketplace items
-   - Image storage references (blob IDs)
-   - Category management (3D print, ceramic, painting, music, video)
-   - Pricing and availability tracking
-
-3. **Marketplace**:
-   - List items by category and artist
-   - Search and filter functionality
-   - Purchase tracking
-
-4. **Payment Integration**:
-   - Stripe payment processing
-   - Order management
-
-5. **Admin Functions**:
-   - User management
-   - Item moderation
-   - Site configuration
+No backend changes required. Existing APIs support optional profile creation:
+- `getCallerUserProfile()` already returns null if no profile
+- `saveCallerUserProfile()` creates or updates profile
+- `isStripeConfigured()` and `setStripeConfiguration()` already exist
 
 ### Frontend
-1. **Authentication Flow**: Internet Identity login/logout
-2. **Artist Dashboard**: 
-   - Profile management
-   - Upload items with multiple photos
-   - View sales and analytics
-3. **Marketplace**: 
-   - Browse items by category
-   - Item detail pages
-   - Shopping cart and checkout
-4. **Admin Dashboard**: User and item management
-5. **Terms & Conditions**: Modal/page for new users
+1. Create new Settings page (`/settings`) with tabs:
+   - Profile tab: Show artist profile creation form or edit form
+   - Payments tab: Show Stripe configuration (only if profile exists)
+2. Add Settings route in App.tsx router
+3. Update Header: Add Settings link for authenticated users
+4. Remove ProfileSetupModal and StripeSetupModal from App.tsx auto-display
+5. Update ArtistDashboard: Show "Create Artist Profile" prompt if no profile exists
+6. Keep existing ProfileEdit component, reuse in Settings page
+7. Move StripeSetupModal content into Settings page
 
 ## UX Notes
-- Simple onboarding: Internet Identity login → Accept terms → Create artist profile
-- Guided item upload with prompts for descriptions (quality, dimensions, materials, etc.)
-- Clean marketplace browsing with category filters
-- Streamlined checkout with Stripe
-- Admin interface separate from main marketplace
+
+- Users log in and accept terms without being forced to create artist profile
+- Buyers can browse and purchase without creating artist profile
+- Artists opt-in by visiting Settings and creating profile
+- Only users with artist profiles can post items
+- Only users with artist profiles can configure Stripe payments
+- Header shows "Settings" for all authenticated users
+- Dashboard shows artist creation prompt for users without profiles
