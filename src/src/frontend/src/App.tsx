@@ -1,10 +1,11 @@
 import { useInternetIdentity } from './hooks/useInternetIdentity';
-import { useHasAcceptedTerms } from './hooks/useQueries';
+import { useHasAcceptedTerms, useIsStripeConfigured } from './hooks/useQueries';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from './components/ui/sonner';
 import { Router, Route, RootRoute, RouterProvider } from '@tanstack/react-router';
 import Header from './components/Header';
 import TermsModal from './components/TermsModal';
+import StripeOnboardingModal from './components/StripeOnboardingModal';
 import MarketplacePage from './pages/MarketplacePage';
 import ItemDetailPage from './pages/ItemDetailPage';
 import ArtistDashboard from './pages/ArtistDashboard';
@@ -90,8 +91,10 @@ function Root() {
   const isAuthenticated = !!identity;
 
   const { data: termsAccepted, isLoading: termsLoading } = useHasAcceptedTerms();
+  const { data: stripeConfigured, isLoading: stripeLoading } = useIsStripeConfigured();
 
   const showTermsModal = isAuthenticated && !termsLoading && termsAccepted === false;
+  const showStripeOnboardingModal = isAuthenticated && !termsLoading && termsAccepted === true && !stripeLoading && stripeConfigured === false;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -101,6 +104,7 @@ function Root() {
       </main>
       <Footer />
       {showTermsModal && <TermsModal />}
+      {showStripeOnboardingModal && <StripeOnboardingModal />}
     </div>
   );
 }

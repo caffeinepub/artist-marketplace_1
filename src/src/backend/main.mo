@@ -13,7 +13,9 @@ import Order "mo:core/Order";
 import Time "mo:core/Time";
 import Principal "mo:core/Principal";
 import Int "mo:core/Int";
+import Migration "migration";
 
+(with migration = Migration.run)
 actor {
   let accessControlState = AccessControl.initState();
   include MixinAuthorization(accessControlState);
@@ -68,9 +70,15 @@ actor {
     createdAt : Int;
   };
 
+  type UserConfig = {
+    stripeConfig : Stripe.StripeConfiguration;
+    hasAcceptedTerms : Bool;
+  };
+
   let profiles = Map.empty<Principal, UserProfile>();
   let items = Map.empty<Text, Item>();
   let orders = Map.empty<Text, Order>();
+  let userConfigs = Map.empty<Principal, UserConfig>();
 
   func generateUUID(counter : Nat) : Text {
     Time.now().toText() # "_" # counter.toText() # "_" # (counter * 37).toText();
@@ -78,9 +86,12 @@ actor {
 
   public query ({ caller }) func getCallerUserProfile() : async ?UserProfile {
     if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can access profiles");
+      Runtime.trap("Unauthorized: Only users can view profiles");
     };
-    profiles.get(caller);
+    switch (profiles.get(caller)) {
+      case (null) { null };
+      case (?profile) { ?profile };
+    };
   };
 
   public query ({ caller }) func getUserProfile(user : Principal) : async ?UserProfile {
@@ -101,22 +112,74 @@ actor {
     if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
       Runtime.trap("Unauthorized: Only users can accept terms");
     };
-    switch (profiles.get(caller)) {
-      case (null) { Runtime.trap("Profile not found") };
-      case (?profile) {
-        let updatedProfile = { profile with termsAccepted = true };
-        profiles.add(caller, updatedProfile);
+    switch (userConfigs.get(caller)) {
+      case (null) {
+        userConfigs.add(caller, {
+          stripeConfig = {
+            secretKey = "";
+            allowedCountries = [];
+          };
+          hasAcceptedTerms = true;
+        });
+      };
+      case (?config) {
+        userConfigs.add(caller, {
+          stripeConfig = config.stripeConfig;
+          hasAcceptedTerms = true;
+        });
       };
     };
   };
 
   public query ({ caller }) func hasAcceptedTerms() : async Bool {
     if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can check terms acceptance");
+      return false;
     };
-    switch (profiles.get(caller)) {
+    switch (userConfigs.get(caller)) {
       case (null) { false };
-      case (?profile) { profile.termsAccepted };
+      case (?config) { config.hasAcceptedTerms };
+    };
+  };
+
+  public query ({ caller }) func isStripeConfigured() : async Bool {
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      return false;
+    };
+    switch (userConfigs.get(caller)) {
+      case (null) { false };
+      case (?config) { config.stripeConfig.secretKey != "" };
+    };
+  };
+
+  public shared ({ caller }) func setStripeConfiguration(config : Stripe.StripeConfiguration) : async () {
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      Runtime.trap("Unauthorized: Only users can configure Stripe");
+    };
+    switch (userConfigs.get(caller)) {
+      case (null) {
+        userConfigs.add(caller, {
+          stripeConfig = config;
+          hasAcceptedTerms = false;
+        });
+      };
+      case (?existingConfig) {
+        userConfigs.add(caller, {
+          stripeConfig = config;
+          hasAcceptedTerms = existingConfig.hasAcceptedTerms;
+        });
+      };
+    };
+  };
+
+  func getCallerStripeConfig(caller : Principal) : Stripe.StripeConfiguration {
+    switch (userConfigs.get(caller)) {
+      case (null) { Runtime.trap("User config not found") };
+      case (?config) {
+        if (config.stripeConfig.secretKey == "") {
+          Runtime.trap("Stripe needs to be first configured");
+        };
+        config.stripeConfig;
+      };
     };
   };
 
@@ -126,10 +189,25 @@ actor {
     };
   };
 
-  public shared ({ caller }) func createItem(title : Text, description : Text, category : Text, priceInCents : Nat, imageUrls : [Storage.ExternalBlob]) : async Text {
+  func checkUserTermsAndStripe(caller : Principal) {
     if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can create items");
+      Runtime.trap("Unauthorized: Only users can perform this action");
     };
+    switch (userConfigs.get(caller)) {
+      case (null) { Runtime.trap("User config not found") };
+      case (?config) {
+        if (not config.hasAcceptedTerms) {
+          Runtime.trap("User has not accepted terms");
+        };
+        if (config.stripeConfig.secretKey == "") {
+          Runtime.trap("Stripe needs to be first configured");
+        };
+      };
+    };
+  };
+
+  public shared ({ caller }) func createItem(title : Text, description : Text, category : Text, priceInCents : Nat, imageUrls : [Storage.ExternalBlob]) : async Text {
+    checkUserTermsAndStripe(caller);
 
     let newItem : Item = {
       id = generateUUID(items.size());
@@ -148,9 +226,7 @@ actor {
   };
 
   public shared ({ caller }) func updateItem(itemId : Text, title : Text, description : Text, category : Text, priceInCents : Nat, imageUrls : [Storage.ExternalBlob]) : async () {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can update items");
-    };
+    checkUserTermsAndStripe(caller);
 
     switch (items.get(itemId)) {
       case (null) { Runtime.trap("Item not found") };
@@ -173,11 +249,11 @@ actor {
     if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
       Runtime.trap("Unauthorized: Only users can delete items");
     };
-
     switch (items.get(itemId)) {
       case (null) { Runtime.trap("Item not found") };
       case (?item) {
         checkArtistPermission(caller, item.artistPrincipal);
+        checkUserTermsAndStripe(caller);
         let updatedItem = { item with active = false };
         items.add(itemId, updatedItem);
       };
@@ -214,9 +290,7 @@ actor {
   };
 
   public shared ({ caller }) func createOrder(itemId : Text, stripeSessionId : Text) : async Text {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can create orders");
-    };
+    checkUserTermsAndStripe(caller);
 
     let newOrder : Order = {
       id = generateUUID(orders.size());
@@ -232,6 +306,9 @@ actor {
   };
 
   public query ({ caller }) func getOrder(orderId : Text) : async ?Order {
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      Runtime.trap("Unauthorized: Only users can view orders");
+    };
     switch (orders.get(orderId)) {
       case (null) { null };
       case (?order) {
@@ -262,7 +339,7 @@ actor {
 
   public query ({ caller }) func getCallerItemOrders() : async [Order] {
     if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
-      Runtime.trap("Unauthorized: Only users can view orders for their items");
+      Runtime.trap("Unauthorized: Only users can view their item orders");
     };
 
     let callerItemIds = items.values().toArray().filter(
@@ -310,32 +387,18 @@ actor {
     };
   };
 
-  var configuration : ?Stripe.StripeConfiguration = null;
-
-  public query func isStripeConfigured() : async Bool {
-    configuration != null;
-  };
-
-  public shared ({ caller }) func setStripeConfiguration(config : Stripe.StripeConfiguration) : async () {
-    if (not (AccessControl.hasPermission(accessControlState, caller, #admin))) {
-      Runtime.trap("Unauthorized: Only admins can perform this action");
+  public shared ({ caller }) func getStripeSessionStatus(sessionId : Text) : async Stripe.StripeSessionStatus {
+    if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
+      Runtime.trap("Unauthorized: Only users can check session status");
     };
-    configuration := ?config;
-  };
-
-  func getStripeConfiguration() : Stripe.StripeConfiguration {
-    switch (configuration) {
-      case (null) { Runtime.trap("Stripe needs to be first configured") };
-      case (?value) { value };
-    };
-  };
-
-  public func getStripeSessionStatus(sessionId : Text) : async Stripe.StripeSessionStatus {
-    await Stripe.getSessionStatus(getStripeConfiguration(), sessionId, transform);
+    let stripeConfig = getCallerStripeConfig(caller);
+    await Stripe.getSessionStatus(stripeConfig, sessionId, transform);
   };
 
   public shared ({ caller }) func createCheckoutSession(items : [Stripe.ShoppingItem], successUrl : Text, cancelUrl : Text) : async Text {
-    await Stripe.createCheckoutSession(getStripeConfiguration(), caller, items, successUrl, cancelUrl, transform);
+    checkUserTermsAndStripe(caller);
+    let stripeConfig = getCallerStripeConfig(caller);
+    await Stripe.createCheckoutSession(stripeConfig, caller, items, successUrl, cancelUrl, transform);
   };
 
   public query func transform(input : OutCall.TransformationInput) : async OutCall.TransformationOutput {
